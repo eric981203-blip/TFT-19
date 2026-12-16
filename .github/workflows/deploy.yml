@@ -1,0 +1,56 @@
+name: 同步 OP.GG 並部署至 GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    # 每 6 小時自動從 OP.GG 抓取最新台韓服數據並重新部署
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取得程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Node.js 環境
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: 安裝相依套件
+        run: npm ci
+
+      - name: 從 OP.GG 同步最新 S19 韓服與台服數據
+        run: npm run sync || echo "OP.GG 暫時無法連線，改用既有快取建置"
+
+      - name: 建置前端靜態頁面
+        run: npm run build
+
+      - name: 設定 GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: 上傳靜態檔案
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: 部署至 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
